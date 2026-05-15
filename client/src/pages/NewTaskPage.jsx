@@ -10,6 +10,11 @@ const fetchProject = async (id) => {
   return res.data.data;
 };
 
+const fetchAllUsers = async () => {
+  const res = await api.get('/users');
+  return res.data.data;
+};
+
 export default function NewTaskPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -18,6 +23,11 @@ export default function NewTaskPage() {
   const { data: project, isLoading } = useQuery({
     queryKey: ['project', id],
     queryFn: () => fetchProject(id),
+  });
+
+  const { data: allUsers } = useQuery({
+    queryKey: ['all-users'],
+    queryFn: fetchAllUsers,
   });
 
   const [form, setForm] = useState({
@@ -138,8 +148,8 @@ export default function NewTaskPage() {
                 onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}
               >
                 <option value="">Unassigned</option>
-                {project?.members?.map((m) => (
-                  <option key={m.user.id} value={m.user.id}>{m.user.name}</option>
+                {allUsers?.map((u) => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
                 ))}
               </select>
             </FormField>
