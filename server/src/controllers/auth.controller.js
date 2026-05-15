@@ -15,7 +15,7 @@ const generateTokens = (userId) => {
 
 const signup = async (req, res, next) => {
   try {
-    const { name, email, password } = req.validatedBody;
+    const { name, email, password , role } = req.validatedBody;
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -24,7 +24,7 @@ const signup = async (req, res, next) => {
 
     const hashedPassword = await bcrypt.hash(password, 12);
     const user = await prisma.user.create({
-      data: { name, email, password: hashedPassword },
+      data: { name, email, password: hashedPassword, role: role || 'MEMBER' },
       select: { id: true, name: true, email: true, role: true, createdAt: true },
     });
 

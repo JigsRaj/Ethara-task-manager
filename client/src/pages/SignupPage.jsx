@@ -8,7 +8,7 @@ import { Spinner, FormField } from '../components/ui';
 export default function SignupPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'MEMBER' });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
 
@@ -79,6 +79,39 @@ export default function SignupPage() {
                 required
               />
             </FormField>
+
+            {/* Role Selection */}
+            <FormField label="I am signing up as" error={errors.role}>
+              <div className="grid grid-cols-2 gap-3 mt-1">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, role: 'ADMIN' })}
+                  className={`p-3 rounded-lg border-2 transition-all duration-200 text-center ${
+                    form.role === 'ADMIN'
+                      ? 'border-brand-500 bg-brand-600/20 text-brand-400'
+                      : 'border-surface-border bg-surface-2 text-gray-400 hover:border-brand-600/40'
+                  }`}
+                >
+                  <div className="text-lg mb-1">👑</div>
+                  <div className="text-sm font-semibold">Admin</div>
+                  <div className="text-xs opacity-70">Create & manage projects</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, role: 'MEMBER' })}
+                  className={`p-3 rounded-lg border-2 transition-all duration-200 text-center ${
+                    form.role === 'MEMBER'
+                      ? 'border-brand-500 bg-brand-600/20 text-brand-400'
+                      : 'border-surface-border bg-surface-2 text-gray-400 hover:border-brand-600/40'
+                  }`}
+                >
+                  <div className="text-lg mb-1">👤</div>
+                  <div className="text-sm font-semibold">Member</div>
+                  <div className="text-xs opacity-70">Work on assigned tasks</div>
+                </button>
+              </div>
+            </FormField>
+
             <button type="submit" className="btn-primary w-full justify-center" disabled={loading}>
               {loading ? <Spinner size="sm" /> : null}
               {loading ? 'Creating account...' : 'Create account'}
