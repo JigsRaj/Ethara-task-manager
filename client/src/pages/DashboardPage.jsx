@@ -6,7 +6,7 @@ import api from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import {
   PageHeader, StatCard, StatusBadge, PriorityBadge, Avatar, ProgressBar,
-  EmptyState, LoadingPage, SkeletonCard,
+  EmptyState, SkeletonCard, LoadingPage,
 } from '../components/ui';
 
 const fetchDashboard = async () => {
@@ -14,9 +14,22 @@ const fetchDashboard = async () => {
   return res.data.data;
 };
 
+const fetchAllUsers = async () => {
+  const res = await api.get('/users');
+  return res.data.data;
+};
+
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { data, isLoading, error } = useQuery({ queryKey: ['dashboard'], queryFn: fetchDashboard });
+  const isAdmin = user?.role === 'ADMIN';
+
+  const { data, isLoading } = useQuery({ queryKey: ['dashboard'], queryFn: fetchDashboard });
+
+  const { data: allUsers } = useQuery({
+    queryKey: ['all-users'],
+    queryFn: fetchAllUsers,
+    enabled: isAdmin,
+  });
 
   if (isLoading) {
     return (
@@ -32,71 +45,141 @@ export default function DashboardPage() {
     );
   }
 
-  if (error) return <div className="text-red-400">Failed to load dashboard.</div>;
-
   const { myTasks, overdueTasks, statusCounts, myTaskCount, recentActivity, projects, totalOverdue } = data;
 
-  return (
-    <div>
-      <PageHeader
-        title={`Good day, ${user?.name?.split(' ')[0]} ✦`}
-        subtitle="Here's your work overview"
-        action={
-          <Link to="/projects/new" className="btn-primary">
-            + New Project
-          </Link>
-        }
-      />
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard label="My Tasks" value={myTaskCount} accent />
-        <StatCard label="In Progress" value={statusCounts.IN_PROGRESS} />
-        <StatCard label="Completed" value={statusCounts.DONE} />
-        <StatCard
-          label="Overdue"
-          value={totalOverdue}
-          sub={totalOverdue > 0 ? 'Needs attention' : 'All on track'}
+  // Member dashboard — sirf apne tasks
+  if (!isAdmin) {
+    return (
+      <div>
+        <PageHeader
+          title={`Welcome, ${user?.name?.split(' ')[0]} 👤`}
+          subtitle="Your assigned tasks"
         />
-      </div>
 
-      <div className="grid lg:grid-cols-2 gap-6">
-        {/* My Tasks */}
-        <div className="card overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
-            <h2 className="font-semibold text-white">My Tasks</h2>
-            <span className="text-xs text-gray-500">{myTasks.length} tasks</span>
+        {/* Stats */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <StatCard label="My Tasks" value={myTaskCount} accent />
+          <StatCard label="In Progress" value={statusCounts.IN_PROGRESS} />
+          <StatCard label="Completed" value={statusCounts.DONE} />
+          <StatCard label="Overdue" value={totalOverdue} sub={totalOverdue > 0 ? 'Needs attention' : 'All on track'} />
+        </div>
+
+        <div className="grid lg:grid-cols-2 gap-6">
+          {/* My Tasks */}
+          <div className="card overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
+              <h2 className="font-semibold text-white">My Assigned Tasks</h2>
+              <span className="text-xs text-gray-500">{myTasks.length} tasks</span>
+            </div>
+            {myTasks.length === 0 ? (
+              <EmptyState icon="✓" title="No tasks assigned to you" description="Admin will assign tasks to you soon!" />
+            ) : (
+              <div className="divide-y divide-surface-border">
+                {myTasks.map((task) => {
+                  const overdue = task.dueDate && isPast(new Date(task.dueDate)) && task.status !== 'DONE';
+                  return (
+                    <Link
+                      key={task.id}
+                      to={`/projects/${task.projectId}/tasks/${task.id}`}
+                      className="flex items-center gap-3 px-5 py-3 hover:bg-surface-2 transition-colors"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-sm font-medium truncate ${overdue ? 'text-red-400' : 'text-white'}`}>
+                          {task.title} {overdue && '⚠'}
+                        </p>
+                        <p className="text-xs text-gray-500 truncate">{task.project.name}</p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <StatusBadge status={task.status} />
+                        {task.dueDate && (
+                          <span className={`text-xs ${overdue ? 'text-red-400 font-medium' : 'text-gray-500'}`}>
+                            {format(new Date(task.dueDate), 'MMM d')}
+                          </span>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          {myTasks.length === 0 ? (
-            <EmptyState icon="✓" title="No tasks assigned" description="You're all caught up!" />
-          ) : (
-            <div className="divide-y divide-surface-border">
-              {myTasks.slice(0, 6).map((task) => {
-                const overdue = task.dueDate && isPast(new Date(task.dueDate)) && task.status !== 'DONE';
-                return (
+
+          {/* Overdue */}
+          <div className="card overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
+              <h2 className="font-semibold text-white">Overdue Tasks</h2>
+              {overdueTasks.length > 0 && (
+                <span className="badge bg-red-500/20 text-red-400 border border-red-500/30">{overdueTasks.length} overdue</span>
+              )}
+            </div>
+            {overdueTasks.length === 0 ? (
+              <EmptyState icon="✓" title="No overdue tasks" description="Everything is on schedule!" />
+            ) : (
+              <div className="divide-y divide-surface-border">
+                {overdueTasks.map((task) => (
                   <Link
                     key={task.id}
                     to={`/projects/${task.projectId}/tasks/${task.id}`}
                     className="flex items-center gap-3 px-5 py-3 hover:bg-surface-2 transition-colors"
                   >
                     <div className="flex-1 min-w-0">
-                      <p className={`text-sm font-medium truncate ${overdue ? 'text-red-400' : 'text-white'}`}>
-                        {task.title}
-                        {overdue && ' ⚠'}
-                      </p>
+                      <p className="text-sm font-medium text-red-400 truncate">{task.title}</p>
                       <p className="text-xs text-gray-500 truncate">{task.project.name}</p>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <StatusBadge status={task.status} />
-                      {task.dueDate && (
-                        <span className={`text-xs ${overdue ? 'text-red-400 font-medium' : 'text-gray-500'}`}>
-                          {format(new Date(task.dueDate), 'MMM d')}
-                        </span>
-                      )}
-                    </div>
+                    <span className="text-xs text-red-400 font-medium">
+                      {format(new Date(task.dueDate), 'MMM d')}
+                    </span>
                   </Link>
-                );
-              })}
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Admin dashboard — sab kuch dikhta hai
+  return (
+    <div>
+      <PageHeader
+        title={`Dashboard 👑`}
+        subtitle="Admin overview — all projects and members"
+        action={<Link to="/projects/new" className="btn-primary">+ New Project</Link>}
+      />
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <StatCard label="Total Tasks" value={(statusCounts.TODO + statusCounts.IN_PROGRESS + statusCounts.DONE)} accent />
+        <StatCard label="In Progress" value={statusCounts.IN_PROGRESS} />
+        <StatCard label="Completed" value={statusCounts.DONE} />
+        <StatCard label="Overdue" value={totalOverdue} sub={totalOverdue > 0 ? 'Needs attention' : 'All on track'} />
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+
+        {/* All Users — Admin only */}
+        <div className="card overflow-hidden">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
+            <h2 className="font-semibold text-white">All Team Members</h2>
+            <span className="text-xs text-gray-500">{allUsers?.length || 0} users</span>
+          </div>
+          {!allUsers || allUsers.length === 0 ? (
+            <EmptyState icon="👥" title="No users yet" />
+          ) : (
+            <div className="divide-y divide-surface-border">
+              {allUsers.map((u) => (
+                <div key={u.id} className="flex items-center gap-3 px-5 py-3">
+                  <Avatar name={u.name} size="md" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-white truncate">{u.name}</p>
+                    <p className="text-xs text-gray-500 truncate">{u.email}</p>
+                  </div>
+                  <span className={`badge text-xs ${u.role === 'ADMIN' ? 'bg-brand-600/20 text-brand-400' : 'bg-surface-3 text-gray-400'}`}>
+                    {u.role}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -106,16 +189,14 @@ export default function DashboardPage() {
           <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
             <h2 className="font-semibold text-white">Overdue Tasks</h2>
             {overdueTasks.length > 0 && (
-              <span className="badge bg-red-500/20 text-red-400 border border-red-500/30">
-                {overdueTasks.length} overdue
-              </span>
+              <span className="badge bg-red-500/20 text-red-400 border border-red-500/30">{overdueTasks.length} overdue</span>
             )}
           </div>
           {overdueTasks.length === 0 ? (
             <EmptyState icon="✓" title="No overdue tasks" description="Everything is on schedule!" />
           ) : (
             <div className="divide-y divide-surface-border">
-              {overdueTasks.slice(0, 6).map((task) => (
+              {overdueTasks.map((task) => (
                 <Link
                   key={task.id}
                   to={`/projects/${task.projectId}/tasks/${task.id}`}
@@ -140,16 +221,13 @@ export default function DashboardPage() {
         {/* Projects Summary */}
         <div className="card overflow-hidden lg:col-span-2">
           <div className="flex items-center justify-between px-5 py-4 border-b border-surface-border">
-            <h2 className="font-semibold text-white">My Projects</h2>
-            <Link to="/projects" className="text-xs text-brand-400 hover:text-brand-300">
-              View all →
-            </Link>
+            <h2 className="font-semibold text-white">All Projects</h2>
+            <Link to="/projects" className="text-xs text-brand-400 hover:text-brand-300">View all →</Link>
           </div>
           {projects.length === 0 ? (
             <EmptyState
               icon="◈"
               title="No projects yet"
-              description="Create your first project to get started"
               action={<Link to="/projects/new" className="btn-primary">New Project</Link>}
             />
           ) : (
@@ -190,11 +268,9 @@ export default function DashboardPage() {
                 >
                   <Avatar name={task.createdBy.name} size="sm" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-white truncate">
-                      <span className="font-medium">{task.title}</span>
-                    </p>
+                    <p className="text-sm text-white truncate font-medium">{task.title}</p>
                     <p className="text-xs text-gray-500 truncate">
-                      {task.project.name} · updated {format(new Date(task.updatedAt), 'MMM d, h:mm a')}
+                      {task.project.name} · {format(new Date(task.updatedAt), 'MMM d, h:mm a')}
                     </p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
